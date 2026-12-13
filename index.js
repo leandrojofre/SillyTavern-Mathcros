@@ -346,16 +346,23 @@ eventSource.on(event_types.GENERATE_AFTER_DATA, (arg) => {
 // * MARK:New Macro Engine
 
 const regexVarName = /[a-zA-Z_][\w]*[\w]/g;
-const excludedNames = [
+const mathJsWhitelist = new Set([
     'INVALID',
     'and',
     'or',
     'not',
     'xor',
     'pi',
-    'sqrt',
     'random',
-];
+    'min',
+    'max',
+    'sum',
+    'cumsum',
+    'mean',
+    'median',
+    'prod',
+    'sqrt',
+]);
 
 /**
  * @returns {null|number}
@@ -451,7 +458,7 @@ function safeEvaluate(expr, scope = {}) {
     return { ok: true, value };
 }
 
-function loadExtensionMacros() {
+function registerExtensionMacros() {
     if (!extensionSettings.experimentalEngine) return;
 
     macros.register('math', {
@@ -476,7 +483,7 @@ function loadExtensionMacros() {
             const precision = Math.round(Number(precisionRaw ?? 0));
             const operation = (operationRaw || '')
                 .replaceAll(regexVarName, function (substring) {
-                    if (excludedNames.includes(substring)) return substring;
+                    if (mathJsWhitelist.has(substring)) return substring;
 
                     const localVar = getLocalVariable(substring);
                     const variable = String(localVar === '' ? getGlobalVariable(substring) : localVar);
@@ -614,6 +621,6 @@ $(async function () {
     }
 
     await loadHTMLSettings();
-    loadExtensionMacros();
+    registerExtensionMacros();
     setSettings();
 });
