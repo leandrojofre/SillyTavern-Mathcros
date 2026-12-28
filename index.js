@@ -10,7 +10,7 @@ const context = () => SillyTavern.getContext();
 
 const {
     lodash,
-} = SillyTavern.libs
+} = SillyTavern.libs;
 
 const {
     macros,
