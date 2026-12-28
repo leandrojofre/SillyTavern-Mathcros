@@ -1,5 +1,5 @@
 import {MacroValueType} from "../../../macros/macro-system.js";
-import {math} from "./public/bundle.min.js";
+import {math as mathjs} from "./public/bundle.min.js";
 
 /** @typedef {Mathcros.ExtensionSettings} ExtensionSettings */
 /** @typedef {Mathcros.HTMLTemplateGetOptions} HTMLTemplateGetOptions */
@@ -7,6 +7,10 @@ import {math} from "./public/bundle.min.js";
 // * MARK:Extension variables
 
 const context = () => SillyTavern.getContext();
+
+const {
+    lodash,
+} = SillyTavern.libs
 
 const {
     macros,
@@ -398,13 +402,13 @@ function chooseNeutral(parent, child) {
  * @returns {Object & {ok: boolean, value: number|Array}}
  */
 function safeEvaluate(expr, scope = {}) {
-    const node = math.parse(expr);
+    const node = mathjs.parse(expr);
     const problems = [];
 
     function tryNeutral(parent, n, path, reason) {
         const neutral = chooseNeutral(parent, n);
 
-        if (neutral !== null) return math.parse(String(neutral));
+        if (neutral !== null) return mathjs.parse(String(neutral));
 
         problems.push({ node: n, reason, parentType: parent ? parent.type : null, path });
 
@@ -431,7 +435,7 @@ function safeEvaluate(expr, scope = {}) {
             if (typeof val === 'string') {
                 const t = val.trim();
 
-                if (t !== '' && !isNaN(Number(t))) return math.parse(String(Number(t)));
+                if (t !== '' && !isNaN(Number(t))) return mathjs.parse(String(Number(t)));
 
                 const replaced = tryNeutral(parent, n, path, 'string_not_numeric');
                 return replaced ?? n;
@@ -456,6 +460,15 @@ function safeEvaluate(expr, scope = {}) {
     const value = compiled.evaluate(scope);
 
     return { ok: true, value };
+}
+
+/**
+ * Checks if an array only contains numbers
+ * @param {any[]} array
+ * @returns {boolean} `true` only when the argument is a number array.
+ */
+function isNumberArray(array) {
+    return Array.isArray(array) && array.every(it => typeof it === 'number' && !isNaN(it));
 }
 
 function registerExtensionMacros() {
@@ -517,14 +530,28 @@ function registerExtensionMacros() {
                     return operationRaw;
                 }
 
-                const evaluationValue = Number(mathEvaluation.value);
+                const evaluationValue = mathEvaluation.value;
+                const onlyInteger = precision < 1;
 
-                log({evaluationValue});
+                if (isNumberArray(evaluationValue)) {
+                    return JSON.stringify(evaluationValue.map(num => {
+                        const keepAsInteger = onlyInteger || lodash.isInteger(num);
+                        const result = keepAsInteger ? Math.round(num) : mathjs
+                            .format(num, { notation: 'fixed', precision })
+                            .replace(/\.?0+$/,'');
 
-                if (precision < 1) return Math.round(evaluationValue);
+                        return Number(result);
+                    }));
+                }
 
-                return math
-                    .format(evaluationValue, { notation: 'fixed', precision: precision })
+                const result = Number(evaluationValue);
+
+                log({result});
+
+                if (onlyInteger) return String(Math.round(result));
+
+                return mathjs
+                    .format(result, { notation: 'fixed', precision })
                     .replace(/\.?0+$/,'');
             } catch (err) {
                 error({err, operation, precision});
@@ -537,7 +564,7 @@ function registerExtensionMacros() {
 // * MARK:Interface
 
 globalThis.Mathcros = {
-    math,
+    math: mathjs,
 };
 
 // * MARK:Settings Controls
